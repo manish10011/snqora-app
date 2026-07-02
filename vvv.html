@@ -227,6 +227,7 @@
       letter-spacing: 8px;
       background: linear-gradient(135deg, #fb923c, #c08457);
       -webkit-background-clip: text;
+      background-clip: text;
       -webkit-text-fill-color: transparent;
       margin-bottom: 8px;
       animation: splashPulse 2s infinite ease-in-out;
@@ -1433,6 +1434,8 @@
     }
 
     function toggleEditSettings() {
+      if (!authCurrentUser) return;
+
       const nameInput = document.getElementById("settingsInputName");
       const phoneInput = document.getElementById("settingsInputPhone");
       const emailInput = document.getElementById("settingsInputEmail");
@@ -1451,49 +1454,91 @@
         btn.style.color = "#111";
         btn.style.borderColor = "#c08457";
       } else {
-        if (!nameInput.value.trim()) {
+        const newName = nameInput.value.trim();
+        const newPhone = phoneInput.value.trim();
+        const newEmail = emailInput.value.trim();
+
+        if (!newName) {
           alert("Name cannot be empty.");
           nameInput.value = authCurrentUser.name;
           return;
         }
-        const newEmail = emailInput.value.trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
           alert("Invalid email format. Please provide a valid email.");
+          emailInput.value = authCurrentUser.email;
           return;
+        }
+
+        const oldEmail = authCurrentUser.email;
+
+        // Check duplicate email
+        if (oldEmail.toLowerCase() !== newEmail.toLowerCase()) {
+          const emailExists = accounts.some(acc => acc.email.toLowerCase() === newEmail.toLowerCase());
+          if (emailExists) {
+            alert("An account with this email address already exists!");
+            emailInput.value = oldEmail;
+            return;
+          }
         }
 
         nameInput.disabled = true;
         phoneInput.disabled = true;
         emailInput.disabled = true;
-        emailInput.style.opacity = "0.7";
-        emailInput.style.background = "#f1f5f9";
-        emailInput.style.color = "#64748b";
+        emailInput.style.opacity = "";
+        emailInput.style.background = "";
+        emailInput.style.color = "";
 
         btn.textContent = "Edit";
-        btn.style.background = "transparent";
-        btn.style.color = "#e5e5e5";
-        btn.style.borderColor = "#666";
+        btn.style.background = "";
+        btn.style.color = "";
+        btn.style.borderColor = "";
+
+        // Update authCurrentUser
+        authCurrentUser.name = newName;
+        authCurrentUser.email = newEmail;
+        authCurrentUser.phone = newPhone;
+
+        // Update accounts list
+        const accountIdx = accounts.findIndex(acc => acc.email.toLowerCase() === oldEmail.toLowerCase());
+        if (accountIdx !== -1) {
+          accounts[accountIdx].name = newName;
+          accounts[accountIdx].email = newEmail;
+          accounts[accountIdx].phone = newPhone;
+          localStorage.setItem("my_collab_accounts", JSON.stringify(accounts));
+        }
 
         // Update member record in members array to keep name, email, and phone in sync
         const memberIdx = members.findIndex(m => m.email.toLowerCase() === oldEmail.toLowerCase());
         if (memberIdx !== -1) {
-          members[memberIdx].name = authCurrentUser.name;
-          members[memberIdx].email = authCurrentUser.email;
-          members[memberIdx].phone = authCurrentUser.phone;
+          members[memberIdx].name = newName;
+          members[memberIdx].email = newEmail;
+          members[memberIdx].phone = newPhone;
           saveMembers();
         }
 
-        if (oldEmail.toLowerCase() !== newEmail.toLowerCase()) {
-          tasks.forEach(t => {
-            if (t.email.toLowerCase() === oldEmail.toLowerCase()) t.email = authCurrentUser.email;
-            if (t.assigner && t.assigner.toLowerCase() === oldEmail.toLowerCase()) t.assigner = authCurrentUser.email;
-          });
+        // Update tasks assigned to/by the user
+        let tasksChanged = false;
+        tasks.forEach(t => {
+          if (t.email.toLowerCase() === oldEmail.toLowerCase()) {
+            t.email = newEmail;
+            t.name = newName;
+            tasksChanged = true;
+          }
+          if (t.assigner && t.assigner.toLowerCase() === oldEmail.toLowerCase()) {
+            t.assigner = newEmail;
+            tasksChanged = true;
+          }
+        });
+
+        if (tasksChanged) {
           saveTasks();
         } else {
           syncServer();
         }
 
         updateUIPersona(authCurrentUser);
+        renderTeam();
+        renderTasks();
         alert("Profile saved successfully");
       }
     }
@@ -1523,7 +1568,7 @@
       // Tasks page: Add task form visibility
       const taskForm = document.querySelector("#tasks .form-row");
       if (taskForm) {
-        taskForm.style.styleGridTemplateColumns = (role === "Manager") ? "1.4fr 1fr auto auto" : "none";
+        taskForm.style.gridTemplateColumns = (role === "Manager") ? "1.4fr 1fr auto auto" : "none";
         taskForm.style.display = (role === "Manager") ? "grid" : "none";
       }
 
