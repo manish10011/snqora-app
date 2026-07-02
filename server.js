@@ -39,10 +39,10 @@ app.get('/api/data', (req, res) => {
 // API endpoint to sync the frontend state directly to AWS
 app.post('/api/sync', (req, res) => {
     const { accounts, members, tasks, notifications } = req.body;
-    
+
     // We only merge or update depending on simple overwrite logic to keep it simple for now
     const db = readDB();
-    
+
     // Simple sync algorithm: Client state overwrites server state if client sends data. 
     // For a multi-client production app, this would be more complex, but this handles basic sync.
     if (accounts) db.accounts = accounts;
